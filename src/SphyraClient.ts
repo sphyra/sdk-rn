@@ -1,4 +1,5 @@
 import { SphyraError } from "./errors";
+import { STYLE_REFRESH_LEAD_MS, styleExpiresMs } from "./map/styleExpiry";
 import { createTimeoutSignal } from "./requestSignal";
 import type {
   DirectionsParams,
@@ -44,6 +45,8 @@ interface ErrorEnvelope {
 const DEFAULT_TIMEOUT_MS = 10000;
 
 export class SphyraClient {
+  private readonly styles = new Map<string, { until: number; style: Promise<SphyraStyle> }>();
+
   constructor(private opts: SphyraClientOptions) {}
 
   reverseGeocode(params: {
@@ -246,6 +249,9 @@ export class SphyraClient {
    * `metadata["sphyra:presets"|"sphyra:modes"]` for runtime Day/Dusk/Night + 2D/3D switching with
    * no re-fetch. `preset`/`mode` bake a server-side variant (for non-GL consumers); the SDK map
    * surfaces fetch once with no params and switch locally.
+   *
+   * One download is shared by every map of this client until shortly before its first signed URL
+   * ends, so opening another map needs no request. Failures are not kept. Do not mutate the result.
    */
   getMapStyle(opts: { preset?: StylePreset; mode?: StyleMode; language?: string } = {}): Promise<SphyraStyle> {
     const query = new URLSearchParams();
@@ -254,9 +260,25 @@ export class SphyraClient {
     if (opts.language !== undefined) query.set("language", opts.language);
     const qs = query.toString();
     const suffix = qs ? `?${qs}` : "";
-    return this.withRetry(() =>
+    const known = this.styles.get(suffix);
+    if (known !== undefined && Date.now() < known.until) return known.style;
+
+    const entry = { until: Number.POSITIVE_INFINITY, style: Promise.resolve() as unknown as Promise<SphyraStyle> };
+    entry.style = this.withRetry(() =>
       this.request<SphyraStyle>(`/api/v1/map-style.json${suffix}`, { method: "GET" }),
+    ).then(
+      (style) => {
+        const expiresMs = styleExpiresMs(style);
+        entry.until = expiresMs === null ? 0 : expiresMs - STYLE_REFRESH_LEAD_MS;
+        return style;
+      },
+      (error: unknown) => {
+        entry.until = 0;
+        throw error;
+      },
     );
+    this.styles.set(suffix, entry);
+    return entry.style;
   }
 
   async healthCheck(): Promise<{ status: HealthStatus }> {
