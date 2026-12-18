@@ -836,6 +836,51 @@ describe("SphyraClient", () => {
       expect((out as { version: number }).version).toBe(8);
     });
 
+    // B-S-1.0.0-008: every map screen downloaded the style again (~1 s before any map could show).
+    describe("shares one style between maps", () => {
+      const NOW = Date.parse("2026-12-18T09:00:00Z");
+      const signed = (tileMin: number, glyphMin: number) => ({
+        ...style,
+        glyphs: `${BASE}/f/{fontstack}/{range}.pbf?sig=a&expires=${NOW / 1000 + glyphMin * 60}`,
+        sources: { roads: { type: "vector", tiles: [`${BASE}/tiles/r/{z}/{x}/{y}?sig=a&expires=${NOW / 1000 + tileMin * 60}`] } },
+      });
+      beforeEach(() => void vi.useFakeTimers({ now: NOW, toFake: ["Date"] }));
+      afterEach(() => void vi.useRealTimers());
+
+      it("case G5 — asks the server once for maps opened together or one after another", async () => {
+        fetchMock.mockImplementation(async () => jsonResponse(signed(60, 10_000)));
+        const client = new SphyraClient({ baseUrl: BASE, apiKey: KEY });
+        const [a, b] = await Promise.all([client.getMapStyle(), client.getMapStyle()]);
+        expect(await client.getMapStyle()).toBe(a);
+        expect(b).toBe(a);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        await client.getMapStyle({ language: "hy" });
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+      });
+
+      it("case G6 — asks again five minutes before the first signature ends, tiles included", async () => {
+        fetchMock.mockImplementation(async () => jsonResponse(signed(60, 10_000)));
+        const client = new SphyraClient({ baseUrl: BASE, apiKey: KEY });
+        await client.getMapStyle();
+        vi.setSystemTime(NOW + 54 * 60_000);
+        await client.getMapStyle();
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        vi.setSystemTime(NOW + 55 * 60_000);
+        await client.getMapStyle();
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+      });
+
+      it("case G7 — never keeps a failure, nor a style without an expiry", async () => {
+        const client = new SphyraClient({ baseUrl: BASE, apiKey: KEY });
+        fetchMock.mockResolvedValueOnce(jsonResponse({ error: { code: "INVALID_API_KEY", message: "no" } }, 401));
+        await expect(client.getMapStyle()).rejects.toThrow();
+        fetchMock.mockImplementation(async () => jsonResponse(style));
+        await client.getMapStyle();
+        await client.getMapStyle();
+        expect(fetchMock).toHaveBeenCalledTimes(3);
+      });
+    });
+
     it("case G4 — baseUrl getter + authHeaders() expose the (non-secret) base and Bearer header", () => {
       const client = new SphyraClient({ baseUrl: BASE, apiKey: KEY });
 

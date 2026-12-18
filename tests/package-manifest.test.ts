@@ -30,9 +30,9 @@ const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as PackageManifest;
 
 describe("package.json publish manifest", () => {
   describe("1.3.0 public-publish surface", () => {
-    it("is scoped @sphyra/react-native at version 1.3.0 and is not private", () => {
+    it("is scoped @sphyra/react-native at version 1.3.1 and is not private", () => {
       expect(pkg.name).toBe("@sphyra/react-native");
-      expect(pkg.version).toBe("1.3.0");
+      expect(pkg.version).toBe("1.3.1");
       expect(pkg.private).toBe(false);
     });
 

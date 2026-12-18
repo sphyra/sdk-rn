@@ -103,6 +103,62 @@ describe("<SphyraMap>", () => {
     expect(lastProps.camera.pitch).toBe(45);
   });
 
+  // B-S-1.0.0-008: without a start position MapLibre begins at its own default and animates for 2 s,
+  // which showed the sea and loaded every tile on the way.
+  it("S2b — starts at the first centre and zoom, and keeps that start when the centre moves", async () => {
+    const client = makeClient();
+    const map = (center: [number, number]) => (
+      <SphyraProvider client={client}>
+        <SphyraMap mode="3d" center={center} zoom={2} minZoom={5} bearing={10} />
+      </SphyraProvider>
+    );
+    const { rerender } = render(map([44.5, 40.18]));
+    await waitFor(() => expect(screen.queryByTestId("camera")).not.toBeNull());
+    const start = { centerCoordinate: [44.5, 40.18], zoomLevel: 5, pitch: 45, heading: 10 };
+    expect(lastProps.camera.defaultSettings).toEqual(start);
+
+    rerender(map([43.8, 40.79]));
+    expect(lastProps.camera.centerCoordinate).toEqual([43.8, 40.79]);
+    expect(lastProps.camera.defaultSettings).toEqual(start);
+  });
+
+  it("S2c — sets no start position when the caller gives none", async () => {
+    render(
+      <SphyraProvider client={makeClient()}>
+        <SphyraMap />
+      </SphyraProvider>,
+    );
+    await waitFor(() => expect(screen.queryByTestId("camera")).not.toBeNull());
+    expect(lastProps.camera.defaultSettings).toBeUndefined();
+  });
+
+  it("S2d — refreshes before the tile signatures end, and never in a tight loop", async () => {
+    vi.useFakeTimers();
+    try {
+      const signed = (minutes: number) => ({
+        ...fakeStyle(),
+        glyphs: `https://x/{range}.pbf?expires=${Math.floor(Date.now() / 1000) + 7 * 86_400}`,
+        sources: { r: { type: "vector", tiles: [`https://x/{z}/{x}/{y}?expires=${Math.floor(Date.now() / 1000) + minutes * 60}`] } },
+      });
+      const getMapStyle = vi.fn(async () => signed(60));
+      render(
+        <SphyraProvider client={makeClient(getMapStyle as never)}>
+          <SphyraMap />
+        </SphyraProvider>,
+      );
+      await act(async () => void (await vi.advanceTimersByTimeAsync(54 * 60_000)));
+      expect(getMapStyle).toHaveBeenCalledTimes(1);
+      // A phone whose clock runs ahead sees every style as expired already.
+      getMapStyle.mockImplementation(async () => signed(-30));
+      await act(async () => void (await vi.advanceTimersByTimeAsync(61_000)));
+      expect(getMapStyle).toHaveBeenCalledTimes(2);
+      await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+      expect(getMapStyle.mock.calls.length).toBeLessThanOrEqual(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("S3 — changing mode re-bakes locally without a second getMapStyle call", async () => {
     const client = makeClient();
 
