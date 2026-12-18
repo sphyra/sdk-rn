@@ -2,6 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState, 
 import { Camera, MapView, type CameraRef } from "@maplibre/maplibre-react-native";
 import { useSphyra } from "../context/SphyraProvider";
 import { applyStyleVariant, DEFAULT_MODE, DEFAULT_PRESET, pitchForMode } from "../map/presets";
+import { STYLE_REFRESH_LEAD_MS, styleExpiresMs } from "../map/styleExpiry";
 import { SphyraError } from "../errors";
 import type { StyleMode, StylePreset, SphyraStyle } from "../types";
 
@@ -107,6 +108,7 @@ export const SphyraMap = forwardRef<SphyraMapHandle, SphyraMapProps>(function Sp
   const [baseStyle, setBaseStyle] = useState<SphyraStyle | null>(null);
   const cameraRef = useRef<CameraRef | null>(null);
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const startRef = useRef<CameraStart | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -120,9 +122,9 @@ export const SphyraMap = forwardRef<SphyraMapHandle, SphyraMapProps>(function Sp
 
     const scheduleRefresh = (style: SphyraStyle): void => {
       clearRefresh();
-      const expiresMs = glyphExpiresMs(style);
+      const expiresMs = styleExpiresMs(style);
       if (expiresMs === null) return;
-      const delay = Math.max(0, expiresMs - Date.now() - STYLE_REFRESH_LEAD_MS);
+      const delay = Math.max(MIN_REFRESH_MS, expiresMs - Date.now() - STYLE_REFRESH_LEAD_MS);
       refreshTimerRef.current = setTimeout(() => {
         void load();
       }, delay);
@@ -171,6 +173,13 @@ export const SphyraMap = forwardRef<SphyraMapHandle, SphyraMapProps>(function Sp
   if (!mapStyle) return null; // style still loading (or errored → onError already fired)
 
   const pitch = props.pitch ?? (baseStyle ? pitchForMode(baseStyle, mode) : 0);
+  const zoom = clampZoom(props.zoom, props.minZoom, props.maxZoom);
+  // Without a start position MapLibre begins at its own default and animates to the centre for 2 s,
+  // showing the sea and loading every tile on the way. Fixed at the first render: later changes of
+  // `center` still move the camera as before.
+  if (startRef.current === null && props.center !== undefined) {
+    startRef.current = { centerCoordinate: props.center, zoomLevel: zoom, pitch, heading: props.bearing };
+  }
 
   return (
     <MapView
@@ -195,8 +204,9 @@ export const SphyraMap = forwardRef<SphyraMapHandle, SphyraMapProps>(function Sp
     >
       <Camera
         ref={cameraRef}
+        defaultSettings={startRef.current ?? undefined}
         centerCoordinate={props.center}
-        zoomLevel={clampZoom(props.zoom, props.minZoom, props.maxZoom)}
+        zoomLevel={zoom}
         minZoomLevel={props.minZoom}
         maxZoomLevel={props.maxZoom}
         maxBounds={props.maxBounds}
@@ -208,13 +218,12 @@ export const SphyraMap = forwardRef<SphyraMapHandle, SphyraMapProps>(function Sp
   );
 });
 
-/** Refetch map style this far before glyph/sprite signatures expire. */
-const STYLE_REFRESH_LEAD_MS = 5 * 60 * 1000;
+/** A phone whose clock runs ahead sees every style as expired: never refetch faster than this. */
+const MIN_REFRESH_MS = 60 * 1000;
 
-function glyphExpiresMs(style: SphyraStyle): number | null {
-  const glyphs = typeof style.glyphs === "string" ? style.glyphs : null;
-  if (!glyphs) return null;
-  const match = /[?&]expires=(\d+)/.exec(glyphs);
-  if (!match) return null;
-  return Number(match[1]) * 1000;
+interface CameraStart {
+  centerCoordinate: [number, number];
+  zoomLevel: number | undefined;
+  pitch: number;
+  heading: number | undefined;
 }
