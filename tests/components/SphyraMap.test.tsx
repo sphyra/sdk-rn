@@ -13,7 +13,8 @@ vi.mock("@maplibre/maplibre-react-native", async () => {
   return {
     MapView: (props: any) => {
       lastProps.mapView = props;
-      return React.createElement("div", { "data-testid": "mapview" }, props.children);
+      const tiles = props.mapStyle?.sources?.r?.tiles?.[0];
+      return React.createElement("div", { "data-testid": "mapview", "data-tiles": tiles ?? "" }, props.children);
     },
     Camera: React.forwardRef((props: any, ref: any) => {
       lastProps.camera = props;
@@ -27,6 +28,7 @@ import { SphyraMap, type SphyraMapHandle } from "../../src/components/SphyraMap"
 import { SphyraProvider } from "../../src/context/SphyraProvider";
 import { SphyraError } from "../../src/errors";
 import type { SphyraClient } from "../../src/SphyraClient";
+import { __emitAppState } from "../stubs/react-native";
 
 function fakeStyle() {
   return {
@@ -334,4 +336,80 @@ describe("<SphyraMap>", () => {
     expect(lastProps.camera.maxBounds).toBeUndefined();
   });
 
+  // B-S-1.0.0-009: the style must be refreshed by the wall clock, not only by one long timer.
+  describe("refresh after sleep (B-S-1.0.0-009)", () => {
+    const signedStyle = (minutes: number, tag: string) => ({
+      ...fakeStyle(),
+      glyphs: `https://x/{range}.pbf?expires=${Math.floor(Date.now() / 1000) + 7 * 86_400}`,
+      sources: { r: { type: "vector", tiles: [`https://x/{z}/{x}/{y}?tag=${tag}&expires=${Math.floor(Date.now() / 1000) + minutes * 60}`] } },
+    });
+    const tilesOf = (props: any) => props.mapStyle.sources.r.tiles[0] as string;
+    const flush = () => act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-12-20T10:55:00Z"));
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it("M1 — after the phone slept past the expiry, the foreground brings new links to the map", async () => {
+      const getMapStyle = vi.fn(async () => signedStyle(60, "old"));
+      render(
+        <SphyraProvider client={makeClient(getMapStyle as never)}>
+          <SphyraMap />
+        </SphyraProvider>,
+      );
+      await flush();
+      expect(tilesOf(lastProps.mapView)).toContain("tag=old");
+      getMapStyle.mockImplementation(async () => signedStyle(60, "new"));
+      vi.setSystemTime(Date.now() + 56 * 60_000);
+      await act(async () => {
+        __emitAppState("active");
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(tilesOf(lastProps.mapView)).toContain("tag=new");
+    });
+
+    it("M2 — two maps share one refresh and both get the new links", async () => {
+      const getMapStyle = vi.fn(async () => signedStyle(60, "old"));
+      const client = makeClient(getMapStyle as never);
+      render(
+        <SphyraProvider client={client}>
+          <SphyraMap />
+          <SphyraMap />
+        </SphyraProvider>,
+      );
+      await flush();
+      getMapStyle.mockImplementation(async () => signedStyle(60, "new"));
+      vi.setSystemTime(Date.now() + 56 * 60_000);
+      await act(async () => {
+        __emitAppState("active");
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(getMapStyle).toHaveBeenCalledTimes(2);
+      const maps = screen.getAllByTestId("mapview");
+      expect(maps).toHaveLength(2);
+      for (const el of maps) expect(el.getAttribute("data-tiles")).toContain("tag=new");
+    });
+
+    it("M3 — moving the camera checks the expiry and still calls the caller's handler", async () => {
+      const getMapStyle = vi.fn(async () => signedStyle(60, "old"));
+      const onRegionIsChanging = vi.fn();
+      render(
+        <SphyraProvider client={makeClient(getMapStyle as never)}>
+          <SphyraMap onRegionIsChanging={onRegionIsChanging} />
+        </SphyraProvider>,
+      );
+      await flush();
+      getMapStyle.mockImplementation(async () => signedStyle(60, "new"));
+      vi.setSystemTime(Date.now() + 56 * 60_000);
+      await act(async () => {
+        lastProps.mapView.onRegionIsChanging({});
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(onRegionIsChanging).toHaveBeenCalledTimes(1);
+      expect(getMapStyle).toHaveBeenCalledTimes(2);
+      expect(tilesOf(lastProps.mapView)).toContain("tag=new");
+    });
+  });
 });
