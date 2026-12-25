@@ -110,9 +110,9 @@ describe("useTileConfig", () => {
     const client = mockClient({ getTileConfig });
     const { result } = renderHook(() => useTileConfig(client));
     await flush();
+    vi.setSystemTime(Date.now() + 56 * 60_000);
     const second = { ...tileFixture(3600), tileUrlTemplate: "http://127.0.0.1:4000/tiles/{z}/{x}/{y}?sig=new" };
     getTileConfig.mockResolvedValue(second);
-    vi.setSystemTime(Date.now() + 56 * 60_000);
     await act(async () => {
       __emitAppState("active");
       await vi.advanceTimersByTimeAsync(0);

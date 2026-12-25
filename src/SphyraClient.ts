@@ -253,7 +253,10 @@ export class SphyraClient {
    * One download is shared by every map of this client until shortly before its first signed URL
    * ends, so opening another map needs no request. Failures are not kept. Do not mutate the result.
    */
-  getMapStyle(opts: { preset?: StylePreset; mode?: StyleMode; language?: string } = {}): Promise<SphyraStyle> {
+  getMapStyle(
+    opts: { preset?: StylePreset; mode?: StyleMode; language?: string } = {},
+    fetchOpts: { fresh?: boolean } = {},
+  ): Promise<SphyraStyle> {
     const query = new URLSearchParams();
     if (opts.preset !== undefined) query.set("preset", opts.preset);
     if (opts.mode !== undefined) query.set("mode", opts.mode);
@@ -261,7 +264,8 @@ export class SphyraClient {
     const qs = query.toString();
     const suffix = qs ? `?${qs}` : "";
     const known = this.styles.get(suffix);
-    if (known !== undefined && Date.now() < known.until) return known.style;
+    // `fresh` skips the cache: the caller decided by the wall clock that the links are due (B-S-1.0.0-009).
+    if (fetchOpts.fresh !== true && known !== undefined && Date.now() < known.until) return known.style;
 
     const entry = { until: Number.POSITIVE_INFINITY, style: Promise.resolve() as unknown as Promise<SphyraStyle> };
     entry.style = this.withRetry(() =>
