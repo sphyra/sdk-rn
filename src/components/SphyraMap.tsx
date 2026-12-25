@@ -2,7 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState, 
 import { Camera, MapView, type CameraRef } from "@maplibre/maplibre-react-native";
 import { useSphyra } from "../context/SphyraProvider";
 import { applyStyleVariant, DEFAULT_MODE, DEFAULT_PRESET, pitchForMode } from "../map/presets";
-import { STYLE_REFRESH_LEAD_MS, styleExpiresMs } from "../map/styleExpiry";
+import { checkMapStyle, subscribeMapStyle } from "../map/styleRefresher";
 import { SphyraError } from "../errors";
 import type { StyleMode, StylePreset, SphyraStyle } from "../types";
 
@@ -107,48 +107,19 @@ export const SphyraMap = forwardRef<SphyraMapHandle, SphyraMapProps>(function Sp
   const mode = props.mode ?? DEFAULT_MODE;
   const [baseStyle, setBaseStyle] = useState<SphyraStyle | null>(null);
   const cameraRef = useRef<CameraRef | null>(null);
-  const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const startRef = useRef<CameraStart | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
+  const styleQuery = useMemo(
+    () => (props.language !== undefined ? { language: props.language } : {}),
+    [props.language],
+  );
 
-    const clearRefresh = (): void => {
-      if (refreshTimerRef.current !== null) {
-        clearTimeout(refreshTimerRef.current);
-        refreshTimerRef.current = null;
-      }
-    };
-
-    const scheduleRefresh = (style: SphyraStyle): void => {
-      clearRefresh();
-      const expiresMs = styleExpiresMs(style);
-      if (expiresMs === null) return;
-      const delay = Math.max(MIN_REFRESH_MS, expiresMs - Date.now() - STYLE_REFRESH_LEAD_MS);
-      refreshTimerRef.current = setTimeout(() => {
-        void load();
-      }, delay);
-    };
-
-    const load = async (): Promise<void> => {
-      try {
-        const s = await client.getMapStyle(
-          props.language !== undefined ? { language: props.language } : {},
-        );
-        if (cancelled) return;
-        setBaseStyle(s);
-        scheduleRefresh(s);
-      } catch (err) {
-        if (!cancelled) props.onError?.(toSphyraError(err));
-      }
-    };
-
-    void load();
-    return () => {
-      cancelled = true;
-      clearRefresh();
-    };
-  }, [client, props.language]); // eslint-disable-line react-hooks/exhaustive-deps
+  // One self-refreshing style per client, shared by every map (B-S-1.0.0-009): checked by the wall clock on
+  // app foreground, on camera moves and every minute, because a long JS timer is late after sleep or background.
+  useEffect(
+    () => subscribeMapStyle(client, styleQuery, setBaseStyle, (err) => props.onError?.(toSphyraError(err))),
+    [client, styleQuery], // eslint-disable-line react-hooks/exhaustive-deps
+  );
 
   const mapStyle = useMemo(
     () => (baseStyle ? applyStyleVariant(baseStyle, preset, mode) : null),
@@ -186,8 +157,14 @@ export const SphyraMap = forwardRef<SphyraMapHandle, SphyraMapProps>(function Sp
       style={props.style}
       mapStyle={mapStyle}
       onDidFinishLoadingMap={() => props.onLoad?.()}
-      onRegionDidChange={(region: unknown) => props.onRegionChange?.(region)}
-      onRegionIsChanging={(region: unknown) => props.onRegionIsChanging?.(region)}
+      onRegionDidChange={(region: unknown) => {
+        checkMapStyle(client, styleQuery);
+        props.onRegionChange?.(region);
+      }}
+      onRegionIsChanging={(region: unknown) => {
+        checkMapStyle(client, styleQuery);
+        props.onRegionIsChanging?.(region);
+      }}
       onPress={props.onPress}
       zoomEnabled={props.zoomEnabled}
       rotateEnabled={props.rotateEnabled}
@@ -217,9 +194,6 @@ export const SphyraMap = forwardRef<SphyraMapHandle, SphyraMapProps>(function Sp
     </MapView>
   );
 });
-
-/** A phone whose clock runs ahead sees every style as expired: never refetch faster than this. */
-const MIN_REFRESH_MS = 60 * 1000;
 
 interface CameraStart {
   centerCoordinate: [number, number];

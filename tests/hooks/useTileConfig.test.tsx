@@ -4,6 +4,7 @@ import { useTileConfig } from "../../src/hooks/useTileConfig";
 import { SphyraError } from "../../src/errors";
 import type { SphyraClient } from "../../src/SphyraClient";
 import type { TileConfigResponse } from "../../src/types";
+import { __emitAppState } from "../stubs/react-native";
 
 function mockClient(
   over: Partial<Record<"reverseGeocode" | "getTileConfig", unknown>> = {},
@@ -99,5 +100,46 @@ describe("useTileConfig", () => {
     expect(result.current.error).toBe(err);
     expect(result.current.data).toBeNull();
     expect(result.current.loading).toBe(false);
+  });
+
+  // B-S-1.0.0-009: a long timer is late after the phone slept or the app was in the background.
+  // "Sleep" moves the wall clock without running any timer.
+  it("H1 — after sleeping past the expiry, coming to the foreground fetches a new config", async () => {
+    const first = tileFixture(3600);
+    const getTileConfig = vi.fn().mockResolvedValue(first);
+    const client = mockClient({ getTileConfig });
+    const { result } = renderHook(() => useTileConfig(client));
+    await flush();
+    vi.setSystemTime(Date.now() + 56 * 60_000);
+    const second = { ...tileFixture(3600), tileUrlTemplate: "http://127.0.0.1:4000/tiles/{z}/{x}/{y}?sig=new" };
+    getTileConfig.mockResolvedValue(second);
+    await act(async () => {
+      __emitAppState("active");
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(getTileConfig).toHaveBeenCalledTimes(2);
+    expect(result.current.data?.tileUrlTemplate).toContain("sig=new");
+  });
+
+  it("H2 — a failed refetch keeps the last config and retries on the next check", async () => {
+    const first = tileFixture(3600);
+    const getTileConfig = vi.fn().mockResolvedValue(first);
+    const client = mockClient({ getTileConfig });
+    const { result } = renderHook(() => useTileConfig(client));
+    await flush();
+    getTileConfig.mockRejectedValue(new SphyraError("NETWORK", "offline"));
+    vi.setSystemTime(Date.now() + 56 * 60_000);
+    await act(async () => {
+      __emitAppState("active");
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(result.current.data).toEqual(first);
+    expect(result.current.error).toBeInstanceOf(SphyraError);
+    getTileConfig.mockResolvedValue(tileFixture(100_000));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(getTileConfig).toHaveBeenCalledTimes(3);
+    expect(result.current.error).toBeNull();
   });
 });

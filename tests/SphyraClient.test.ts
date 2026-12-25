@@ -870,6 +870,17 @@ describe("SphyraClient", () => {
         expect(fetchMock).toHaveBeenCalledTimes(2);
       });
 
+      it("case G8 — fresh: true asks the server even inside the shared window, and later calls get the new style", async () => {
+        fetchMock.mockImplementation(async () => jsonResponse(signed(60, 10_000)));
+        const client = new SphyraClient({ baseUrl: BASE, apiKey: KEY });
+        const first = await client.getMapStyle();
+        const fresh = await client.getMapStyle({}, { fresh: true });
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(fresh).not.toBe(first);
+        expect(await client.getMapStyle()).toBe(fresh);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+      });
+
       it("case G7 — never keeps a failure, nor a style without an expiry", async () => {
         const client = new SphyraClient({ baseUrl: BASE, apiKey: KEY });
         fetchMock.mockResolvedValueOnce(jsonResponse({ error: { code: "INVALID_API_KEY", message: "no" } }, 401));

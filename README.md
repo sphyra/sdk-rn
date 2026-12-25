@@ -93,6 +93,8 @@ export default function App() {
 
 `<SphyraMap>` reads the client from context, fetches the signed style once, and switches presets/modes locally — no style re-fetch.
 
+**Signed links stay valid by themselves.** All maps of one client share one style. It is fetched again five minutes before its first signed URL ends, judged by the wall clock: when the app returns to the foreground, when the camera moves, and every minute as a backstop. A single long timer is not enough on Android, where JS timers stop while the phone sleeps and never fire in the background. A failed refresh keeps the current style and is retried at the next check, never more than once a minute.
+
 ```tsx
 import { View, Image, StyleSheet } from "react-native";
 import { SphyraMap, SphyraMarker } from "@sphyra/react-native";
@@ -126,7 +128,7 @@ const styles = StyleSheet.create({ fill: { flex: 1 } });
 <details>
 <summary><strong>Lower level — <code>useTileConfig(client)</code></strong></summary>
 
-Use when you need raw signed URLs instead of `<SphyraMap>`. Auto-refreshes five minutes before expiry.
+Use when you need raw signed URLs instead of `<SphyraMap>`. Auto-refreshes five minutes before expiry, also after sleep or background (checked on app foreground and every minute). A failed refresh keeps the last config (`data`) and sets `error`.
 
 ```tsx
 import { useSphyra, useTileConfig } from "@sphyra/react-native";
