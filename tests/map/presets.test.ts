@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { apply3dGroundDepth, applyStyleVariant } from "../../src/map/presets";
+import { apply3dGroundDepth, applyStyleVariant, DEFAULT_PRESET, isStylePreset, STYLE_PRESETS } from "../../src/map/presets";
 
 /** A style carrying the 10-012 metadata tables + a painted background and the two 3D-only layers. */
 function fakeStyle() {
@@ -144,5 +144,41 @@ describe("apply3dGroundDepth (API 11-023 facade stack)", () => {
       expect(ids.indexOf(ground), ground).toBeLessThan(start);
     }
     expect(ids.indexOf("housenumbers-label")).toBeGreaterThan(start + 3);
+  });
+});
+
+describe("light and dark KidUp themes (API S-1.0.0-12-001)", () => {
+  it("lists light and dark first and makes light the default", () => {
+    expect(STYLE_PRESETS).toEqual(["light", "dark", "dawn", "day", "dusk", "night"]);
+    expect(DEFAULT_PRESET).toBe("light");
+    for (const preset of ["light", "dark", "dawn", "day", "dusk", "night"]) expect(isStylePreset(preset), preset).toBe(true);
+    expect(isStylePreset("bogus")).toBe(false);
+  });
+
+  function themedStyle() {
+    return {
+      version: 8,
+      light: { anchor: "map", color: "#ffffff", intensity: 0.1 },
+      layers: [{ id: "background", paint: { "background-color": "#f4f0ef" } }],
+      metadata: {
+        "sphyra:presets": {
+          light: { light: { anchor: "map", color: "#ffffff", intensity: 0.12 }, layers: { background: { "background-color": "#f2f1ee" } } },
+          dark: { light: { anchor: "map", color: "#ffffff", intensity: 0.25 }, layers: { background: { "background-color": "#1f2124" } } },
+        },
+      },
+    };
+  }
+
+  it("bakes the dark theme from the preset table", () => {
+    const out = applyStyleVariant(themedStyle() as never, "dark", "2d") as { layers: { id: string; paint: Record<string, unknown> }[]; light: { intensity: number } };
+    expect(out.layers[0]!.paint["background-color"]).toBe("#1f2124");
+    expect(out.light.intensity).toBe(0.25);
+  });
+
+  it("leaves the served style as it is when the API predates the theme", () => {
+    const old = themedStyle();
+    delete (old.metadata["sphyra:presets"] as Record<string, unknown>)["light"];
+    const out = applyStyleVariant(old as never, "light", "2d") as { layers: { paint: Record<string, unknown> }[] };
+    expect(out.layers[0]!.paint["background-color"]).toBe("#f4f0ef");
   });
 });
