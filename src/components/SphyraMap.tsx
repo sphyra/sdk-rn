@@ -20,7 +20,7 @@ export interface SphyraMapHandle {
 }
 
 export interface SphyraMapProps {
-  preset?: StylePreset; // default "day"
+  preset?: StylePreset; // default "light"; an API without the theme keeps its own default
   mode?: StyleMode; // default "3d"
   center?: [number, number]; // [lon, lat]
   zoom?: number;
