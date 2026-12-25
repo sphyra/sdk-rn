@@ -30,7 +30,7 @@ Sphyra is a self-hosted OpenStreetMap stack for **Armenia**. `@sphyra/react-nati
 **What you get out of the box**
 
 - `SphyraProvider` + `useSphyra()` — shared client context
-- `<SphyraMap>` — signed style, day/dusk/night presets, 2D/3D switching
+- `<SphyraMap>` — signed style, light/dark themes (and dawn/day/dusk/night), 2D/3D switching
 - `<SphyraMarker>` / `<SphyraPopup>` — declarative map overlays
 - `useReverseGeocode`, `useForwardGeocode`, `useTileConfig` — debounced data hooks
 - Full TypeScript types in `dist/index.d.ts`
@@ -103,7 +103,7 @@ function MapScreen() {
   return (
     <View style={styles.fill}>
       <SphyraMap
-        preset="day"
+        preset="light" // default; "dark" | "dawn" | "day" | "dusk" | "night"
         mode="3d"
         center={[44.5152, 40.1872]}
         zoom={13}
@@ -145,6 +145,16 @@ function TileConfigPanel() {
 ```
 
 </details>
+
+### 1.4.0 — light and dark themes
+
+- **`light` and `dark` are new presets and `light` is the default** (API `S-1.0.0-12-001`). They use the
+  KidUp redesign colours: cream ground, white streets and warm yellow-orange main roads in `light`; a
+  graphite ground with lighter buildings in `dark`. The map look now aims at 2GIS instead of Mapbox
+  Standard.
+- **dawn, day, dusk and night still work.** Pass `preset="day"` to keep the earlier look.
+- **Older APIs still render.** If the API predates the themes, its preset table has no `light`, and
+  `<SphyraMap>` shows the style the API served as it is.
 
 ### 1.2.0 — Mapbox Standard look
 
