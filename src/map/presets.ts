@@ -1,4 +1,5 @@
 import type { StyleMode, StylePreset, SphyraPresetDef, SphyraModeDef, SphyraStyle } from "../types";
+import { bakeRoofLabels } from "./roofLabels";
 
 /** light/dark: KidUp themes, the defaults (API S-1.0.0-12-001). dawn…night: kept for other clients. */
 export const STYLE_PRESETS: readonly StylePreset[] = ["light", "dark", "dawn", "day", "dusk", "night"];
@@ -155,8 +156,9 @@ function stripWebOnlyRootProperties(style: SphyraStyle): void {
 /**
  * Pure: deep-clone the style and bake `preset` (palette + top-level light) and `mode`
  * (3D-only layer visibility) into it. No network. The clone is what <MapView mapStyle> renders.
+ * `pitch` (default: the mode's) is the camera pitch the 3D roof labels are lifted for (API S-1.0.0-12-004).
  */
-export function applyStyleVariant(style: SphyraStyle, preset: StylePreset, mode: StyleMode): SphyraStyle {
+export function applyStyleVariant(style: SphyraStyle, preset: StylePreset, mode: StyleMode, pitch?: number): SphyraStyle {
   const clone = JSON.parse(JSON.stringify(style)) as SphyraStyle;
   const layers = (clone["layers"] as StyleLayer[] | undefined) ?? [];
   const presets = readPresetTable(clone);
@@ -181,6 +183,7 @@ export function applyStyleVariant(style: SphyraStyle, preset: StylePreset, mode:
     if (modeDef.terrain) clone["terrain"] = { ...modeDef.terrain };
     else delete clone["terrain"];
   }
+  bakeRoofLabels(clone, pitch ?? modes?.[mode]?.pitch ?? 0);
   apply3dGroundDepth(clone);
   const b3d = layers.find((l) => l.id === "buildings-3d");
   if (b3d) enforceOpaqueBuildings3d(b3d);

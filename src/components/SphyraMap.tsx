@@ -131,8 +131,9 @@ export const SphyraMap = forwardRef<SphyraMapHandle, SphyraMapProps>(function Sp
   );
 
   const mapStyle = useMemo(
-    () => (baseStyle ? applyStyleVariant(baseStyle, preset, mode) : null),
-    [baseStyle, preset, mode],
+    // Roof labels are baked for the opening pitch: swapping the style on every tilt would reload the map.
+    () => (baseStyle ? applyStyleVariant(baseStyle, preset, mode, props.pitch) : null),
+    [baseStyle, preset, mode, props.pitch],
   );
 
   useImperativeHandle(ref, () => ({
