@@ -505,7 +505,7 @@ describe("3D roof labels follow the camera (API S-1.0.0-12-004)", () => {
     expect(lastProps.sources?.["sphyra_pois"]).toBeDefined();
     const style = lastProps.layers!["pois"].style;
     expect(style.iconOffset).toEqual(["literal", [0, -8.66]]);
-    expect(style.textOpacity).toEqual(["case", [">=", ["coalesce", ["get", "o8"], -1], 30], 0, 1]);
+    expect(style.textOpacity).toEqual(["case", [">=", ["max", ["coalesce", ["get", "o8"], -1], ["coalesce", ["get", "o9"], -1]], 20], 0, 1]);
   });
 
   it("re-lifts and re-hides when the camera tilts or turns, without a new style", async () => {
@@ -520,7 +520,7 @@ describe("3D roof labels follow the camera (API S-1.0.0-12-004)", () => {
     act(() => lastProps.mapView.onRegionDidChange({ properties: { pitch: 30, heading: 90 } }));
     const style = lastProps.layers!["pois"].style;
     expect(style.iconOffset).toEqual(["literal", [0, -5]]);
-    expect(style.textOpacity).toEqual(["case", [">=", ["coalesce", ["get", "o12"], -1], 60], 0, 1]);
+    expect(style.textOpacity).toEqual(["case", [">=", ["max", ["coalesce", ["get", "o12"], -1], ["coalesce", ["get", "o13"], -1]], 50], 0, 1]);
     expect(lastProps.mapView.mapStyle).toBe(styleBefore);
   });
 

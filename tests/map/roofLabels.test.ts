@@ -51,9 +51,9 @@ describe("applyStyleVariant lifts roof labels", () => {
 
 describe("occlusionValue", () => {
   it("hides a label where a neighbour rises above the camera's elevation in the direction it looks from", () => {
-    expect(occlusionValue(16, 60, 0)).toEqual(["case", [">=", ["coalesce", ["get", "o8"], -1], 30], 0, 1]);
-    expect(occlusionValue(16, 45, 90)).toEqual(["case", [">=", ["coalesce", ["get", "o12"], -1], 45], 0, 1]);
-    expect(occlusionValue(16, 60, -100)).toEqual(["case", [">=", ["coalesce", ["get", "o4"], -1], 30], 0, 1]);
+    expect(occlusionValue(16, 60, 0)).toEqual(["case", [">=", ["max", ["coalesce", ["get", "o8"], -1], ["coalesce", ["get", "o9"], -1]], 20], 0, 1]);
+    expect(occlusionValue(16, 45, 90)).toEqual(["case", [">=", ["max", ["coalesce", ["get", "o12"], -1], ["coalesce", ["get", "o13"], -1]], 35], 0, 1]);
+    expect(occlusionValue(16, 60, -100)).toEqual(["case", [">=", ["max", ["coalesce", ["get", "o3"], -1], ["coalesce", ["get", "o4"], -1]], 20], 0, 1]);
     expect(occlusionValue(16, 0, 37)).toBe(1);
   });
 });
