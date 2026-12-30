@@ -450,3 +450,25 @@ describe("2D volume fallback (S-1.0.0-12-004)", () => {
     expect(client.getMapStyle.mock.calls[0]![0]).toEqual(sent);
   });
 });
+
+describe("3D labels on the roof (API S-1.0.0-12-004)", () => {
+  it("bakes the roof lift for the pitch prop", async () => {
+    const style = fakeStyle() as any;
+    style.layers.push({ id: "pois", layout: {} });
+    style.metadata["sphyra:roofLabels"] = {
+      pitch: 60,
+      layers: [{ id: "pois", property: "icon-offset", base: [0, 0], lift: ["literal", [0, -10]] }],
+    };
+    const client = makeClient(vi.fn().mockResolvedValue(style));
+
+    render(
+      <SphyraProvider client={client}>
+        <SphyraMap mode="3d" pitch={30} />
+      </SphyraProvider>,
+    );
+
+    await waitFor(() => expect(screen.queryByTestId("mapview")).not.toBeNull());
+    expect(layer(lastProps.mapView.mapStyle, "pois").layout["icon-offset"]).toEqual(["literal", [0, -5]]);
+  });
+});
+
