@@ -1,5 +1,4 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from "react";
-import { PixelRatio } from "react-native";
 import { Camera, MapView, type CameraRef } from "@maplibre/maplibre-react-native";
 import { useSphyra } from "../context/SphyraProvider";
 import { applyStyleVariant, DEFAULT_MODE, DEFAULT_PRESET, pitchForMode } from "../map/presets";
@@ -55,7 +54,7 @@ export interface SphyraMapProps {
   onError?: (err: SphyraError) => void;
   /** Label language forwarded to `getMapStyle`. Default is the API's `local`. */
   language?: string;
-  /** Window patterns on 3D walls. Default true; `false` draws plain walls (weak phones). */
+  /** Window rows on 3D walls. Default true; `false` draws plain walls (weak phones). */
   facades?: boolean;
   onRegionChange?: (region: unknown) => void;
   /** Fires continuously *during* a gesture, before it settles. */
@@ -116,7 +115,7 @@ export const SphyraMap = forwardRef<SphyraMapHandle, SphyraMapProps>(function Sp
   const styleQuery = useMemo(
     () => ({
       ...(props.language !== undefined ? { language: props.language } : {}),
-      ...(facades ? { facades: true, density: PixelRatio.get() } : {}),
+      ...(facades ? { facades: true } : {}),
     }),
     [props.language, facades],
   );

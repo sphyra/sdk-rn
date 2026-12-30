@@ -20,6 +20,3 @@ export function __emitAppState(state: string): void {
 export function __appStateListenerCount(): number {
   return handlers.size;
 }
-
-/** A common Android density (Galaxy A51). */
-export const PixelRatio = { get: (): number => 2.625 };

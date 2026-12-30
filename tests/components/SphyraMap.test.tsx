@@ -428,6 +428,6 @@ describe("window facades (S-1.0.0-12-002)", () => {
     );
 
     await waitFor(() => expect(screen.queryByTestId("mapview")).not.toBeNull());
-    expect(client.getMapStyle.mock.calls[0]![0]).toEqual(sent ? { facades: true, density: 2.625 } : {});
+    expect(client.getMapStyle.mock.calls[0]![0]).toEqual(sent ? { facades: true } : {});
   });
 });
