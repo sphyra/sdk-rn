@@ -58,11 +58,21 @@ export interface OcclusionTarget {
 /** Opacity for a camera: 0 where a neighbour rises above the camera's elevation in its direction, else 1. */
 export function occlusionValue(sectors: number, pitch: number, bearing: number): unknown {
   if (pitch < 1) return 1;
-  const step = 360 / sectors;
+  const [k1, k2] = cameraSectors(sectors, bearing);
+  // 10° for the label's own height: its text hangs below the anchor and would sit on the roof in front
+  const elevation = Math.round(90 - pitch - LABEL_MARGIN_DEG);
+  const angle = (k: number) => ["coalesce", ["get", `o${k}`], -1];
+  return ["case", [">=", ["max", angle(k1), angle(k2)], elevation], 0, 1];
+}
+
+/** Degrees kept free above a neighbour for the label's own height. */
+const LABEL_MARGIN_DEG = 10;
+
+/** The two direction sectors around the one the camera looks from (bearing + 180°). */
+export function cameraSectors(sectors: number, bearing: number): [number, number] {
   const from = (((bearing + 180) % 360) + 360) % 360;
-  const sector = Math.round(from / step) % sectors;
-  const elevation = Math.round(90 - pitch);
-  return ["case", [">=", ["coalesce", ["get", `o${sector}`], -1], elevation], 0, 1];
+  const k1 = Math.floor(from / (360 / sectors)) % sectors;
+  return [k1, (k1 + 1) % sectors];
 }
 
 /** MapLibre React Native style names of the properties set here. */
