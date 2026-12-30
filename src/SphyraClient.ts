@@ -254,7 +254,7 @@ export class SphyraClient {
    * ends, so opening another map needs no request. Failures are not kept. Do not mutate the result.
    */
   getMapStyle(
-    opts: { preset?: StylePreset; mode?: StyleMode; language?: string; facades?: boolean } = {},
+    opts: { preset?: StylePreset; mode?: StyleMode; language?: string; facades?: boolean; volume2d?: boolean } = {},
     fetchOpts: { fresh?: boolean } = {},
   ): Promise<SphyraStyle> {
     const query = new URLSearchParams();
@@ -263,6 +263,8 @@ export class SphyraClient {
     if (opts.language !== undefined) query.set("language", opts.language);
     // 3D windows (API S-1.0.0-12-002); an older API ignores the parameter.
     if (opts.facades === true) query.set("facades", "true");
+    // Flat 2D buildings with a soft shadow, no walls (API S-1.0.0-12-004); an older API ignores it.
+    if (opts.volume2d === false) query.set("volume2d", "false");
     const qs = query.toString();
     const suffix = qs ? `?${qs}` : "";
     const known = this.styles.get(suffix);

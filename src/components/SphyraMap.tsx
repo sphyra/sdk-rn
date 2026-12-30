@@ -56,6 +56,8 @@ export interface SphyraMapProps {
   language?: string;
   /** Windows on 3D walls. Default true; `false` draws plain walls (weak phones). */
   facades?: boolean;
+  /** Walls and a soft shadow on 2D buildings. Default true; `false` draws flat roofs with the shadow only (weak phones). */
+  volume2d?: boolean;
   onRegionChange?: (region: unknown) => void;
   /** Fires continuously *during* a gesture, before it settles. */
   onRegionIsChanging?: (region: unknown) => void;
@@ -116,8 +118,9 @@ export const SphyraMap = forwardRef<SphyraMapHandle, SphyraMapProps>(function Sp
     () => ({
       ...(props.language !== undefined ? { language: props.language } : {}),
       ...(facades ? { facades: true } : {}),
+      ...(props.volume2d === false ? { volume2d: false } : {}),
     }),
-    [props.language, facades],
+    [props.language, facades, props.volume2d],
   );
 
   // One self-refreshing style per client, shared by every map (B-S-1.0.0-009): checked by the wall clock on
