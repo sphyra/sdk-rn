@@ -900,3 +900,37 @@ describe("SphyraClient", () => {
     });
   });
 });
+
+describe("getMapStyle — window facades (S-1.0.0-12-002)", () => {
+  it.each([
+    [true, "true"],
+    [false, null],
+    [undefined, null],
+  ])("facades %s sends facades=%s", async (facades, sent) => {
+    const fetchSpy = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ version: 8, layers: [] }), { status: 200, headers: { "content-type": "application/json" } }),
+    );
+    vi.stubGlobal("fetch", fetchSpy);
+    const client = new SphyraClient({ baseUrl: "https://map.example", apiKey: "k" });
+
+    await client.getMapStyle(facades === undefined ? {} : { facades });
+
+    expect(new URL(String(fetchSpy.mock.calls[0]![0])).searchParams.get("facades")).toBe(sent);
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("getMapStyle — facade density (S-1.0.0-12-002)", () => {
+  it("sends the device density, so Native draws one floor per repeat", async () => {
+    const fetchSpy = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ version: 8, layers: [] }), { status: 200, headers: { "content-type": "application/json" } }),
+    );
+    vi.stubGlobal("fetch", fetchSpy);
+    const client = new SphyraClient({ baseUrl: "https://map.example", apiKey: "k" });
+
+    await client.getMapStyle({ facades: true, density: 2.625 });
+
+    expect(new URL(String(fetchSpy.mock.calls[0]![0])).searchParams.get("density")).toBe("2.625");
+    vi.unstubAllGlobals();
+  });
+});
