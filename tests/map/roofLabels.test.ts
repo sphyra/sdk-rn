@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { applyStyleVariant } from "../../src/map/presets";
-import { roofLabelValue, type RoofLabelEntry } from "../../src/map/roofLabels";
+import { cameraLabelLayers, occlusionValue, roofLabelValue, type RoofLabelEntry } from "../../src/map/roofLabels";
 
 // 3D labels on the roof (API S-1.0.0-12-004). On React Native the style is JSON, and swapping it on every
 // tilt would reload the map, so the lift is baked for the camera pitch the map opens with (the `pitch`
@@ -48,3 +48,40 @@ describe("applyStyleVariant lifts roof labels", () => {
     expect(offset(applyStyleVariant(style, "light", "2d"))).toEqual(roofLabelValue(entry, 60));
   });
 });
+
+describe("occlusionValue", () => {
+  it("hides a label where a neighbour rises above the camera's elevation in the direction it looks from", () => {
+    expect(occlusionValue(16, 60, 0)).toEqual(["case", [">=", ["coalesce", ["get", "o8"], -1], 30], 0, 1]);
+    expect(occlusionValue(16, 45, 90)).toEqual(["case", [">=", ["coalesce", ["get", "o12"], -1], 45], 0, 1]);
+    expect(occlusionValue(16, 60, -100)).toEqual(["case", [">=", ["coalesce", ["get", "o4"], -1], 30], 0, 1]);
+    expect(occlusionValue(16, 0, 37)).toBe(1);
+  });
+});
+
+describe("cameraLabelLayers", () => {
+  it("groups the lifted and hidden label layers by source, in MapLibre RN style names", () => {
+    const style = {
+      version: 8,
+      layers: [
+        { id: "pois", source: "sphyra_pois" },
+        { id: "buildings-housenumber-label", source: "sphyra_housenumbers" },
+      ],
+      metadata: {
+        "sphyra:roofLabels": {
+          pitch: 60,
+          layers: [entry, { id: "gone", property: "text-offset", base: [0, 0], lift }],
+          occlusion: { sectors: 16, layers: [{ id: "pois", property: "icon-opacity" }, { id: "buildings-housenumber-label", property: "text-opacity" }] },
+        },
+      },
+    };
+    expect(cameraLabelLayers(style as any, 0, 0)).toEqual([
+      { source: "sphyra_pois", id: "pois", style: { textOffset: [0, 1.05], iconOpacity: 1 } },
+      { source: "sphyra_housenumbers", id: "buildings-housenumber-label", style: { textOpacity: 1 } },
+    ]);
+  });
+
+  it("is empty for a style without the table", () => {
+    expect(cameraLabelLayers({ version: 8, layers: [] } as any, 60, 0)).toEqual([]);
+  });
+});
+
