@@ -161,3 +161,16 @@ describe("styleRefresher", () => {
     expect(getMapStyle).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("styleRefresher — 2D volume fallback (S-1.0.0-12-004)", () => {
+  it("keeps a flat-2D style apart from the default one, and forwards volume2d: false", async () => {
+    const { client, getMapStyle } = makeClient(async () => signed(65));
+    const stopDefault = subscribeMapStyle(client, { facades: true }, vi.fn());
+    const stopFlat = subscribeMapStyle(client, { facades: true, volume2d: false }, vi.fn());
+    await flush();
+    expect(getMapStyle).toHaveBeenCalledTimes(2);
+    expect(getMapStyle.mock.calls.map((call) => call[0])).toEqual([{ facades: true }, { facades: true, volume2d: false }]);
+    stopDefault();
+    stopFlat();
+  });
+});

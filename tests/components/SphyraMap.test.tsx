@@ -431,3 +431,22 @@ describe("window facades (S-1.0.0-12-002)", () => {
     expect(client.getMapStyle.mock.calls[0]![0]).toEqual(sent ? { facades: true } : {});
   });
 });
+
+describe("2D volume fallback (S-1.0.0-12-004)", () => {
+  it.each([
+    [undefined, { facades: true }],
+    [true, { facades: true }],
+    [false, { facades: true, volume2d: false }],
+  ])("volume2d prop %s asks the API with %j", async (volume2d, sent) => {
+    const client = makeClient();
+
+    render(
+      <SphyraProvider client={client}>
+        <SphyraMap {...(volume2d === undefined ? {} : { volume2d })} />
+      </SphyraProvider>,
+    );
+
+    await waitFor(() => expect(screen.queryByTestId("mapview")).not.toBeNull());
+    expect(client.getMapStyle.mock.calls[0]![0]).toEqual(sent);
+  });
+});
