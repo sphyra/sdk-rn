@@ -54,7 +54,7 @@ export interface SphyraMapProps {
   onError?: (err: SphyraError) => void;
   /** Label language forwarded to `getMapStyle`. Default is the API's `local`. */
   language?: string;
-  /** Window rows on 3D walls. Default true; `false` draws plain walls (weak phones). */
+  /** Windows on 3D walls. Default true; `false` draws plain walls (weak phones). */
   facades?: boolean;
   onRegionChange?: (region: unknown) => void;
   /** Fires continuously *during* a gesture, before it settles. */
