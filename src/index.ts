@@ -84,7 +84,7 @@ export {
   STYLE_PRESETS,
   STYLE_MODES,
 } from "./map/presets";
-export { roofLabelValue, readRoofLabels, type RoofLabelEntry } from "./map/roofLabels";
+export { cameraLabelLayers, occlusionValue, roofLabelValue, readRoofLabels, type RoofLabelEntry } from "./map/roofLabels";
 export { worldPanBounds, MERCATOR_LAT_LIMIT } from "./map/worldBounds";
 export type { WorldPanBounds } from "./map/worldBounds";
 export { SphyraMarker } from "./components/SphyraMarker";

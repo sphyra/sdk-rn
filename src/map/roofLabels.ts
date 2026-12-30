@@ -44,3 +44,72 @@ export function bakeRoofLabels(style: SphyraStyle, pitch: number): void {
     if (layer) layer.layout = { ...(layer.layout ?? {}), [entry.property]: roofLabelValue(entry, pitch) };
   }
 }
+
+// ── Occlusion (API S-1.0.0-12-004, owner round 4) ──────────────────────────────────────────────────
+// Roof labels carry o0…o15: for each of 16 directions from north, the elevation angle at which the
+// neighbours rise above the label. The camera looks from (bearing + 180°) at 90° − pitch above the
+// horizon; where a neighbour rises higher in that direction, the label is hidden. Same function as the API.
+
+export interface OcclusionTarget {
+  id: string;
+  property: "icon-opacity" | "text-opacity";
+}
+
+/** Opacity for a camera: 0 where a neighbour rises above the camera's elevation in its direction, else 1. */
+export function occlusionValue(sectors: number, pitch: number, bearing: number): unknown {
+  if (pitch < 1) return 1;
+  const step = 360 / sectors;
+  const from = (((bearing + 180) % 360) + 360) % 360;
+  const sector = Math.round(from / step) % sectors;
+  const elevation = Math.round(90 - pitch);
+  return ["case", [">=", ["coalesce", ["get", `o${sector}`], -1], elevation], 0, 1];
+}
+
+/** MapLibre React Native style names of the properties set here. */
+const RN_NAME: Record<string, string> = {
+  "icon-offset": "iconOffset",
+  "text-offset": "textOffset",
+  "icon-opacity": "iconOpacity",
+  "text-opacity": "textOpacity",
+};
+
+export interface CameraLabelLayer {
+  /** The style source the layer reads, so it can be adopted inside its `<VectorSource>`. */
+  source: string;
+  id: string;
+  style: Record<string, unknown>;
+}
+
+/**
+ * The label layers the camera changes — lift for the pitch, occlusion for pitch and bearing — grouped
+ * per style layer, for `<SymbolLayer>` components that adopt the style's own layers (no style reload).
+ * Only layers the style has; empty for a style without the table.
+ */
+export function cameraLabelLayers(style: SphyraStyle, pitch: number, bearing: number): CameraLabelLayer[] {
+  const meta = (style as { metadata?: Record<string, unknown> }).metadata;
+  const table = meta?.["sphyra:roofLabels"] as
+    | { layers?: RoofLabelEntry[]; occlusion?: { sectors?: number; layers?: OcclusionTarget[] } }
+    | undefined;
+  if (!table) return [];
+  const layers = ((style as { layers?: (Layer & { source?: string })[] }).layers ?? []) as (Layer & { source?: string })[];
+  const out: CameraLabelLayer[] = [];
+  const at = (id: string): CameraLabelLayer | null => {
+    const existing = out.find((l) => l.id === id);
+    if (existing) return existing;
+    const layer = layers.find((l) => l.id === id);
+    if (!layer || typeof layer.source !== "string") return null;
+    const created = { source: layer.source, id, style: {} };
+    out.push(created);
+    return created;
+  };
+  for (const entry of table.layers ?? []) {
+    const target = at(entry.id);
+    if (target) target.style[RN_NAME[entry.property]!] = roofLabelValue(entry, pitch);
+  }
+  const sectors = table.occlusion?.sectors ?? 16;
+  for (const occ of table.occlusion?.layers ?? []) {
+    const target = at(occ.id);
+    if (target) target.style[RN_NAME[occ.property]!] = occlusionValue(sectors, pitch, bearing);
+  }
+  return out;
+}

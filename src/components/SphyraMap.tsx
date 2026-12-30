@@ -1,7 +1,8 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from "react";
-import { Camera, MapView, type CameraRef } from "@maplibre/maplibre-react-native";
+import { Camera, MapView, SymbolLayer, VectorSource, type CameraRef } from "@maplibre/maplibre-react-native";
 import { useSphyra } from "../context/SphyraProvider";
 import { applyStyleVariant, DEFAULT_MODE, DEFAULT_PRESET, pitchForMode } from "../map/presets";
+import { cameraLabelLayers } from "../map/roofLabels";
 import { checkMapStyle, subscribeMapStyle } from "../map/styleRefresher";
 import { SphyraError } from "../errors";
 import type { StyleMode, StylePreset, SphyraStyle } from "../types";
@@ -136,6 +137,17 @@ export const SphyraMap = forwardRef<SphyraMapHandle, SphyraMapProps>(function Sp
     [baseStyle, preset, mode, props.pitch],
   );
 
+  // The camera the 3D roof labels are set for (API S-1.0.0-12-004): lift by pitch, occlusion by pitch and
+  // bearing. Whole degrees, so a gesture that ends where it started changes nothing.
+  const [labelCamera, setLabelCamera] = useState<{ pitch: number; bearing: number } | null>(null);
+  const cameraLayers = useMemo(() => {
+    if (!baseStyle) return [];
+    const pitch = labelCamera?.pitch ?? props.pitch ?? pitchForMode(baseStyle, mode);
+    const bearing = labelCamera?.bearing ?? props.bearing ?? 0;
+    return cameraLabelLayers(baseStyle, mode === "2d" ? 0 : pitch, bearing);
+  }, [baseStyle, labelCamera, props.pitch, props.bearing, mode]);
+  const cameraSources = useMemo(() => [...new Set(cameraLayers.map((l) => l.source))], [cameraLayers]);
+
   useImperativeHandle(ref, () => ({
     setCamera(options) {
       cameraRef.current?.setCamera?.({
@@ -169,6 +181,11 @@ export const SphyraMap = forwardRef<SphyraMapHandle, SphyraMapProps>(function Sp
       onDidFinishLoadingMap={() => props.onLoad?.()}
       onRegionDidChange={(region: unknown) => {
         checkMapStyle(client, styleQuery);
+        const camera = (region as { properties?: { pitch?: unknown; heading?: unknown } } | null)?.properties;
+        if (typeof camera?.pitch === "number" && typeof camera.heading === "number") {
+          const next = { pitch: Math.round(camera.pitch), bearing: Math.round(camera.heading) };
+          setLabelCamera((prev) => (prev && prev.pitch === next.pitch && prev.bearing === next.bearing ? prev : next));
+        }
         props.onRegionChange?.(region);
       }}
       onRegionIsChanging={(region: unknown) => {
@@ -200,6 +217,17 @@ export const SphyraMap = forwardRef<SphyraMapHandle, SphyraMapProps>(function Sp
         pitch={pitch}
         heading={props.bearing}
       />
+      {/* Adopt the style's own label layers (same ids) inside their source: MapLibre RN then sets these
+          properties natively, without reloading the style, and re-adopts them after a style change. */}
+      {cameraSources.map((source) => (
+        <VectorSource key={source} id={source}>
+          {cameraLayers
+            .filter((layer) => layer.source === source)
+            .map((layer) => (
+              <SymbolLayer key={layer.id} id={layer.id} sourceID={source} style={layer.style as never} />
+            ))}
+        </VectorSource>
+      ))}
       {props.children}
     </MapView>
   );
