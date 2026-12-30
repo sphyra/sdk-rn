@@ -3,7 +3,7 @@ import type { SphyraStyle } from "../types";
 import { onAppActive } from "./appState";
 import { STYLE_REFRESH_LEAD_MS, styleExpiresMs } from "./styleExpiry";
 
-export type StyleQuery = { language?: string; facades?: boolean };
+export type StyleQuery = { language?: string; facades?: boolean; volume2d?: boolean };
 export type StyleListener = (style: SphyraStyle) => void;
 export type StyleErrorListener = (error: unknown) => void;
 
@@ -33,13 +33,14 @@ interface Refresher {
 const refreshers = new WeakMap<SphyraClient, Map<string, Refresher>>();
 
 function keyOf(query: StyleQuery): string {
-  return `${query.language ?? ""}|${query.facades === true ? "facades" : ""}`;
+  return `${query.language ?? ""}|${query.facades === true ? "facades" : ""}|${query.volume2d === false ? "flat2d" : ""}`;
 }
 
 function queryOf(query: StyleQuery): StyleQuery {
   return {
     ...(query.language !== undefined ? { language: query.language } : {}),
     ...(query.facades === true ? { facades: true } : {}),
+    ...(query.volume2d === false ? { volume2d: false } : {}),
   };
 }
 

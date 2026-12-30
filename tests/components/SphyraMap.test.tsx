@@ -4,7 +4,7 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 
 // Capture the props handed to the mocked native MapView/Camera so we can assert on them.
 const { lastProps, cameraSetCamera } = vi.hoisted(() => ({
-  lastProps: {} as { mapView?: any; camera?: any },
+  lastProps: {} as { mapView?: any; camera?: any; sources?: Record<string, any>; layers?: Record<string, any> },
   cameraSetCamera: vi.fn(),
 }));
 
@@ -15,6 +15,14 @@ vi.mock("@maplibre/maplibre-react-native", async () => {
       lastProps.mapView = props;
       const tiles = props.mapStyle?.sources?.r?.tiles?.[0];
       return React.createElement("div", { "data-testid": "mapview", "data-tiles": tiles ?? "" }, props.children);
+    },
+    VectorSource: (props: any) => {
+      lastProps.sources = { ...(lastProps.sources ?? {}), [props.id]: props };
+      return React.createElement("div", { "data-testid": `source-${props.id}` }, props.children);
+    },
+    SymbolLayer: (props: any) => {
+      lastProps.layers = { ...(lastProps.layers ?? {}), [props.id]: props };
+      return React.createElement("div", { "data-testid": `layer-${props.id}` });
     },
     Camera: React.forwardRef((props: any, ref: any) => {
       lastProps.camera = props;
@@ -68,6 +76,8 @@ const layer = (style: any, id: string) =>
 beforeEach(() => {
   lastProps.mapView = undefined;
   lastProps.camera = undefined;
+  lastProps.sources = undefined;
+  lastProps.layers = undefined;
   cameraSetCamera.mockClear();
 });
 
@@ -431,3 +441,98 @@ describe("window facades (S-1.0.0-12-002)", () => {
     expect(client.getMapStyle.mock.calls[0]![0]).toEqual(sent ? { facades: true } : {});
   });
 });
+
+describe("2D volume fallback (S-1.0.0-12-004)", () => {
+  it.each([
+    [undefined, { facades: true }],
+    [true, { facades: true }],
+    [false, { facades: true, volume2d: false }],
+  ])("volume2d prop %s asks the API with %j", async (volume2d, sent) => {
+    const client = makeClient();
+
+    render(
+      <SphyraProvider client={client}>
+        <SphyraMap {...(volume2d === undefined ? {} : { volume2d })} />
+      </SphyraProvider>,
+    );
+
+    await waitFor(() => expect(screen.queryByTestId("mapview")).not.toBeNull());
+    expect(client.getMapStyle.mock.calls[0]![0]).toEqual(sent);
+  });
+});
+
+describe("3D labels on the roof (API S-1.0.0-12-004)", () => {
+  it("bakes the roof lift for the pitch prop", async () => {
+    const style = fakeStyle() as any;
+    style.layers.push({ id: "pois", layout: {} });
+    style.metadata["sphyra:roofLabels"] = {
+      pitch: 60,
+      layers: [{ id: "pois", property: "icon-offset", base: [0, 0], lift: ["literal", [0, -10]] }],
+    };
+    const client = makeClient(vi.fn().mockResolvedValue(style));
+
+    render(
+      <SphyraProvider client={client}>
+        <SphyraMap mode="3d" pitch={30} />
+      </SphyraProvider>,
+    );
+
+    await waitFor(() => expect(screen.queryByTestId("mapview")).not.toBeNull());
+    expect(layer(lastProps.mapView.mapStyle, "pois").layout["icon-offset"]).toEqual(["literal", [0, -5]]);
+  });
+});
+
+describe("3D roof labels follow the camera (API S-1.0.0-12-004)", () => {
+  function roofStyle() {
+    const style = fakeStyle() as any;
+    style.layers.push({ id: "pois", source: "sphyra_pois", layout: {}, paint: {} });
+    style.metadata["sphyra:roofLabels"] = {
+      pitch: 60,
+      layers: [{ id: "pois", property: "icon-offset", base: [0, 0], lift: ["literal", [0, -10]] }],
+      occlusion: { sectors: 16, layers: [{ id: "pois", property: "text-opacity" }] },
+    };
+    return style;
+  }
+
+  it("adopts the style's label layers inside their source and sets lift and occlusion for the camera", async () => {
+    const client = makeClient(vi.fn().mockResolvedValue(roofStyle()));
+    render(
+      <SphyraProvider client={client}>
+        <SphyraMap mode="3d" pitch={60} bearing={0} />
+      </SphyraProvider>,
+    );
+    await waitFor(() => expect(lastProps.layers?.["pois"]).toBeDefined());
+    expect(lastProps.sources?.["sphyra_pois"]).toBeDefined();
+    const style = lastProps.layers!["pois"].style;
+    expect(style.iconOffset).toEqual(["literal", [0, -8.66]]);
+    expect(style.textOpacity).toEqual(["case", [">=", ["max", ["coalesce", ["get", "o8"], -1], ["coalesce", ["get", "o9"], -1]], 15], 0, 1]);
+  });
+
+  it("re-lifts and re-hides when the camera tilts or turns, without a new style", async () => {
+    const client = makeClient(vi.fn().mockResolvedValue(roofStyle()));
+    render(
+      <SphyraProvider client={client}>
+        <SphyraMap mode="3d" pitch={60} bearing={0} />
+      </SphyraProvider>,
+    );
+    await waitFor(() => expect(lastProps.layers?.["pois"]).toBeDefined());
+    const styleBefore = lastProps.mapView.mapStyle;
+    act(() => lastProps.mapView.onRegionDidChange({ properties: { pitch: 30, heading: 90 } }));
+    const style = lastProps.layers!["pois"].style;
+    expect(style.iconOffset).toEqual(["literal", [0, -5]]);
+    expect(style.textOpacity).toEqual(["case", [">=", ["max", ["coalesce", ["get", "o12"], -1], ["coalesce", ["get", "o13"], -1]], 45], 0, 1]);
+    expect(lastProps.mapView.mapStyle).toBe(styleBefore);
+  });
+
+  it("adds nothing for a style without the table (an older API)", async () => {
+    const client = makeClient();
+    render(
+      <SphyraProvider client={client}>
+        <SphyraMap mode="3d" />
+      </SphyraProvider>,
+    );
+    await waitFor(() => expect(screen.queryByTestId("mapview")).not.toBeNull());
+    expect(lastProps.layers).toBeUndefined();
+  });
+});
+
