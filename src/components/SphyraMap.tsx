@@ -54,6 +54,8 @@ export interface SphyraMapProps {
   onError?: (err: SphyraError) => void;
   /** Label language forwarded to `getMapStyle`. Default is the API's `local`. */
   language?: string;
+  /** Windows on 3D walls. Default true; `false` draws plain walls (weak phones). */
+  facades?: boolean;
   onRegionChange?: (region: unknown) => void;
   /** Fires continuously *during* a gesture, before it settles. */
   onRegionIsChanging?: (region: unknown) => void;
@@ -109,9 +111,13 @@ export const SphyraMap = forwardRef<SphyraMapHandle, SphyraMapProps>(function Sp
   const cameraRef = useRef<CameraRef | null>(null);
   const startRef = useRef<CameraStart | null>(null);
 
+  const facades = props.facades ?? true;
   const styleQuery = useMemo(
-    () => (props.language !== undefined ? { language: props.language } : {}),
-    [props.language],
+    () => ({
+      ...(props.language !== undefined ? { language: props.language } : {}),
+      ...(facades ? { facades: true } : {}),
+    }),
+    [props.language, facades],
   );
 
   // One self-refreshing style per client, shared by every map (B-S-1.0.0-009): checked by the wall clock on

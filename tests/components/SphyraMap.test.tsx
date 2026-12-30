@@ -413,3 +413,21 @@ describe("<SphyraMap>", () => {
     });
   });
 });
+
+describe("window facades (S-1.0.0-12-002)", () => {
+  it.each([
+    [undefined, true],
+    [false, false],
+  ])("facades prop %s asks the API with facades=%s", async (facades, sent) => {
+    const client = makeClient();
+
+    render(
+      <SphyraProvider client={client}>
+        <SphyraMap {...(facades === undefined ? {} : { facades })} />
+      </SphyraProvider>,
+    );
+
+    await waitFor(() => expect(screen.queryByTestId("mapview")).not.toBeNull());
+    expect(client.getMapStyle.mock.calls[0]![0]).toEqual(sent ? { facades: true } : {});
+  });
+});

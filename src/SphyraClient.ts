@@ -254,13 +254,15 @@ export class SphyraClient {
    * ends, so opening another map needs no request. Failures are not kept. Do not mutate the result.
    */
   getMapStyle(
-    opts: { preset?: StylePreset; mode?: StyleMode; language?: string } = {},
+    opts: { preset?: StylePreset; mode?: StyleMode; language?: string; facades?: boolean } = {},
     fetchOpts: { fresh?: boolean } = {},
   ): Promise<SphyraStyle> {
     const query = new URLSearchParams();
     if (opts.preset !== undefined) query.set("preset", opts.preset);
     if (opts.mode !== undefined) query.set("mode", opts.mode);
     if (opts.language !== undefined) query.set("language", opts.language);
+    // 3D windows (API S-1.0.0-12-002); an older API ignores the parameter.
+    if (opts.facades === true) query.set("facades", "true");
     const qs = query.toString();
     const suffix = qs ? `?${qs}` : "";
     const known = this.styles.get(suffix);

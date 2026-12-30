@@ -202,6 +202,12 @@ consumers:
   The SDK never applies one on its own: only the consumer knows how tall the map is laid out.
 - Tiles are served gzipped and cacheable; a viewport is roughly half the bytes it was.
 
+### Windows (3D)
+
+`<SphyraMap>` draws window rows on 3D walls from zoom 17, floor by floor, shaped by building type
+(needs an API with facade support; older APIs ignore it). Pass `facades={false}` for plain walls on
+weak phones.
+
 ## Geocoding
 
 ### Reverse — `useReverseGeocode(client, params)`
