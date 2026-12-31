@@ -146,6 +146,22 @@ function TileConfigPanel() {
 
 </details>
 
+### 1.5.0 — windows, 2D volume and labels on the roof
+
+Additive: no export is removed or changed in a breaking way. The new drawing needs an API that serves it;
+against an older API the map looks as before.
+
+- **3D walls have windows by default**, from zoom 17. Pass `facades={false}` for plain walls on weak
+  phones. This is the one change you will see without touching your code.
+- **2D buildings read as volume** (a wall and a soft shadow, served by the API). Pass `volume2d={false}`
+  for flat roofs.
+- **3D places and house numbers stand on their roof.** `<SphyraMap>` moves them as the camera tilts and
+  turns, and hides the ones a taller neighbour stands in front of, without reloading the style. To do
+  this it renders `VectorSource` and `SymbolLayer` children with the ids of the style's own label layers.
+- `applyStyleVariant()` takes an optional `pitch`; `getMapStyle()` accepts `facades` and `volume2d`. New
+  exports: `cameraLabelLayers`, `readRoofLabels`, `roofLabelValue`, `occlusionValue`.
+- Main roads in `light` and `dark` are a neutral grey-blue, not the yellow-orange described under 1.4.0.
+
 ### 1.4.0 — light and dark themes
 
 - **`light` and `dark` are new presets and `light` is the default** (API `S-1.0.0-12-001`). They use the

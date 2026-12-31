@@ -29,10 +29,10 @@ const pkgPath = join(dirname(fileURLToPath(import.meta.url)), "../package.json")
 const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as PackageManifest;
 
 describe("package.json publish manifest", () => {
-  describe("1.3.0 public-publish surface", () => {
-    it("is scoped @sphyra/react-native at version 1.4.0 and is not private", () => {
+  describe("public-publish surface", () => {
+    it("is scoped @sphyra/react-native at version 1.5.0 and is not private", () => {
       expect(pkg.name).toBe("@sphyra/react-native");
-      expect(pkg.version).toBe("1.4.0");
+      expect(pkg.version).toBe("1.5.0");
       expect(pkg.private).toBe(false);
     });
 
@@ -55,6 +55,11 @@ describe("package.json publish manifest", () => {
       expect(pkg.exports?.["."]?.import).toBe("./dist/index.mjs");
       expect(pkg.exports?.["."]?.require).toBe("./dist/index.js");
     });
+  });
+
+  it("has a changelog section in the README for this version", () => {
+    const readme = readFileSync(join(dirname(pkgPath), "README.md"), "utf8");
+    expect(readme).toMatch(new RegExp(`^### ${pkg.version.replaceAll(".", "\\.")} — `, "m"));
   });
 
   describe("invariants this publish must not break", () => {
